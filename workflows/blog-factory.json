@@ -1,0 +1,325 @@
+{
+  "name": "AI Blog Factory",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "documentId": {
+          "__rl": true,
+          "value": "1gUFFcuB5hIwGMrG03cIz5kLraFDnhzv7yyWKrOiU1aw",
+          "mode": "list",
+          "cachedResultName": "Blog Factory",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1gUFFcuB5hIwGMrG03cIz5kLraFDnhzv7yyWKrOiU1aw/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Trang tính1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1gUFFcuB5hIwGMrG03cIz5kLraFDnhzv7yyWKrOiU1aw/edit#gid=0"
+        },
+        "event": "rowAdded",
+        "options": {}
+      },
+      "id": "cbf443be-2a3f-47bf-8381-34803774c79f",
+      "name": "Sheets Trigger",
+      "type": "n8n-nodes-base.googleSheetsTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        -128
+      ],
+      "credentials": {
+        "googleSheetsTriggerOAuth2Api": {
+          "id": "cxZM0DXwHDBN4KjO",
+          "name": "Google Sheets Trigger account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-prompt",
+              "name": "prompt",
+              "value": "=Write a {{ $json.word_count || '800' }}-word SEO blog article about \"{{ $json.keyword }}\".\n\nTone: {{ $json.tone || 'professional and informative' }}\n\nRequirements:\n- Include an engaging H1 title\n- Use H2 subheadings (3-4 sections)\n- Include a meta description (under 160 characters)\n- Use HTML formatting (h1, h2, p, ul/li tags)\n- End with a call-to-action paragraph\n\nOutput format (STRICT — follow exactly):\nTITLE: [article title]\nMETA: [meta description]\nCONTENT: [full HTML article]",
+              "type": "string"
+            },
+            {
+              "id": "assign-keyword",
+              "name": "keyword",
+              "value": "={{ $json.keyword }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "902d5bde-af60-43a5-86de-607f0eb70a1a",
+      "name": "Set Prompt",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        480,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [{\n    \"parts\": [{\n      \"text\": {{ JSON.stringify($json.prompt) }}\n    }]\n  }],\n  \"generationConfig\": {\n    \"temperature\": 0.7,\n    \"maxOutputTokens\": 4096\n  }\n}",
+        "options": {}
+      },
+      "id": "800d80ca-e9f3-4eb8-bef2-8adf176402d8",
+      "name": "AI Router - Gemini",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        656,
+        -128
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LVWm3Xoktt9DtB1H",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// === AI RESPONSE PARSER ===\n// Khi swap provider: CHI doi dong extractText ben duoi\n\n// --- GEMINI ---\nconst extractText = $input.first().json.candidates[0].content.parts[0].text;\n\n// --- OPENAI (uncomment khi swap) ---\n// const extractText = $input.first().json.choices[0].message.content;\n\n// --- CLAUDE (uncomment khi swap) ---\n// const extractText = $input.first().json.content[0].text;\n\n// === PARSE OUTPUT (KHONG DOI — dung cho moi provider) ===\nconst text = extractText;\n\nconst titleMatch = text.match(/TITLE:\\s*(.+)/);\nconst metaMatch = text.match(/META:\\s*(.+)/);\nconst contentMatch = text.match(/CONTENT:\\s*([\\s\\S]*)/);\n\n// Lay keyword tu input truoc do (pass through tu Set Prompt)\nconst keyword = $('Set Prompt').first().json.keyword || '';\n\nreturn [{\n  json: {\n    title: titleMatch ? titleMatch[1].trim() : 'Untitled',\n    meta: metaMatch ? metaMatch[1].trim() : '',\n    content: contentMatch ? contentMatch[1].trim() : text,\n    keyword: keyword\n  }\n}];"
+      },
+      "id": "a80c131e-ef2b-4310-ba75-88dc2eb38ac7",
+      "name": "Parse AI Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        864,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "title": "={{ $json.title }}",
+        "additionalFields": {
+          "content": "={{ $json.content }}"
+        }
+      },
+      "id": "b0a1684c-c3b6-488e-839e-9a80643bf1f6",
+      "name": "WP Create Post",
+      "type": "n8n-nodes-base.wordpress",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        -128
+      ],
+      "credentials": {
+        "wordpressApi": {
+          "id": "sngwuvEMVmyQREJd",
+          "name": "Wordpress account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1gUFFcuB5hIwGMrG03cIz5kLraFDnhzv7yyWKrOiU1aw",
+          "mode": "list",
+          "cachedResultName": "Blog Factory",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1gUFFcuB5hIwGMrG03cIz5kLraFDnhzv7yyWKrOiU1aw/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Trang tính1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1gUFFcuB5hIwGMrG03cIz5kLraFDnhzv7yyWKrOiU1aw/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "keyword": "={{ $('Parse AI Response').first().json.keyword }}",
+            "status": "Published",
+            "wp_url": "={{ $json.link }}"
+          },
+          "matchingColumns": [
+            "keyword"
+          ],
+          "schema": [
+            {
+              "id": "keyword",
+              "displayName": "keyword",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "tone",
+              "displayName": "tone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "word_count",
+              "displayName": "word_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "ai_provider",
+              "displayName": "ai_provider",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "wp_url",
+              "displayName": "wp_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1216,
+        -128
+      ],
+      "id": "6b6a8b73-94f2-4786-8e1c-8fd14c91e0a2",
+      "name": "Sheets Update",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zbgVRBauJKI5YGmS",
+          "name": "Sheets Update"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Sheets Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Prompt": {
+      "main": [
+        [
+          {
+            "node": "AI Router - Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Router - Gemini": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Response": {
+      "main": [
+        [
+          {
+            "node": "WP Create Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WP Create Post": {
+      "main": [
+        [
+          {
+            "node": "Sheets Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "a6ee2e6c-6995-451a-9c51-e181faf0a8d8",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "77a0526ebb5f8efa31fb31bb56ec8602966c650f421b03c9fe30622b8e926c32"
+  },
+  "id": "xx3rB9TzOdLNq83X",
+  "tags": []
+}
